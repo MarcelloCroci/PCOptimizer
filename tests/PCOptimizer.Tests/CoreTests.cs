@@ -28,12 +28,12 @@ public sealed class CoreTests : IDisposable
         return path;
     }
 
-    private RegistryFix MakeFix(params RegistryDword[] values) => new()
+    private RegistryFix MakeFix(params RegistryEntry[] values) => new()
     {
         Id = "t", Title = "t", Summary = "t", Benefit = "t", Category = Category.Privacy, Values = values,
     };
 
-    private RegistryDword Value(string name, int target) => new(RegistryHive.CurrentUser, _key, name, target);
+    private RegistryEntry Value(string name, object target) => new(RegistryHive.CurrentUser, _key, name, target);
 
     [Fact]
     public void Cleaner_deletes_only_old_files_and_measure_matches()
@@ -119,6 +119,39 @@ public sealed class CoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Text_values_are_restored_and_type_mismatches_refused()
+    {
+        Value("text", "").Write("prima");
+        var fix = MakeFix(Value("text", "dopo"));
+        await fix.ApplyAsync(new BackupStore(_dir), _log);
+        Assert.Equal("dopo", Value("text", "").Read());
+        await fix.RevertAsync(new BackupStore(_dir));
+        Assert.Equal("prima", Value("text", "").Read());
+
+        Assert.Equal(FixState.Unavailable, MakeFix(Value("text", 1)).GetStatus().State);
+    }
+
+    public static TheoryData<string> SettingIds => [.. Catalog.All.OfType<SettingFix>().Select(f => f.Id)];
+
+    /// <summary>Modifica davvero Windows: gira solo sulla macchina usa e getta di GitHub Actions.</summary>
+    [CiTheory]
+    [MemberData(nameof(SettingIds))]
+    public async Task Every_setting_applies_and_reverts(string id)
+    {
+        var fix = (SettingFix)Catalog.All.Single(f => f.Id == id);
+        object?[] Snapshot() => fix is RegistryFix r
+            ? [.. r.Values.Select(v => v.Read())]
+            : [Native.GetAnimations(), Native.GetPowerPlan()];
+
+        if (fix.GetStatus().State == FixState.Unavailable) return;
+        var before = Snapshot();
+        await fix.ApplyAsync(new BackupStore(_dir), _log);
+        Assert.Equal(FixState.Applied, fix.GetStatus().State);
+        await fix.RevertAsync(new BackupStore(_dir));
+        Assert.Equal(before, Snapshot());
+    }
+
+    [Fact]
     public async Task Applying_twice_keeps_the_first_original()
     {
         Value("v", 0).Write(5);
@@ -135,7 +168,7 @@ public sealed class CoreTests : IDisposable
     {
         Value("v", 0).Write(5);
         // Il secondo valore usa un nome di chiave troppo lungo: la scrittura fallisce.
-        var fix = MakeFix(Value("v", 1), new RegistryDword(RegistryHive.CurrentUser, _key + "\\" + new string('x', 300), "z", 1));
+        var fix = MakeFix(Value("v", 1), new RegistryEntry(RegistryHive.CurrentUser, _key + "\\" + new string('x', 300), "z", 1));
         var store = new BackupStore(_dir);
         await Assert.ThrowsAnyAsync<Exception>(() => fix.ApplyAsync(store, _log));
         Assert.Equal(5, Value("v", 0).Read());
@@ -197,5 +230,13 @@ public sealed class CoreTests : IDisposable
         };
         var error = await Assert.ThrowsAsync<FixException>(() => fix.ApplyAsync(new BackupStore(_dir), _log));
         Assert.Equal("messaggio noto", error.Message);
+    }
+}
+
+public sealed class CiTheoryAttribute : TheoryAttribute
+{
+    public CiTheoryAttribute()
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") Skip = "Solo su GitHub Actions: modifica impostazioni reali.";
     }
 }

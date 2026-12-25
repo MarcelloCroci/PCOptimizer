@@ -34,7 +34,7 @@ jobs:
           "APP_VERSION=$version" >> $env:GITHUB_ENV
 
       - name: Test
-        run: dotnet test tests/PCOptimizer.Tests
+        run: dotnet test tests/PCOptimizer.Tests --logger "console;verbosity=normal"
 
       - name: Compila l'app
         run: |

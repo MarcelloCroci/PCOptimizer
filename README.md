@@ -3,9 +3,9 @@
 Libreria di ottimizzazioni sicure per Windows 11, con interfaccia grafica.
 
 - **Pulizia**: file temporanei, rapporti di errore, cache di Windows Update, vecchi componenti, Cestino.
-- **Prestazioni**: alimentazione, animazioni, trasparenza, registrazione e modalità gioco, ottimizzazione del disco.
+- **Prestazioni**: alimentazione, animazioni, trasparenza, registrazione e modalità gioco, "Termina attività" dalla barra, condivisione degli aggiornamenti, ottimizzazione del disco.
 - **Avvio automatico**: attiva o disattiva i programmi che partono con Windows.
-- **Privacy e sicurezza**: suggerimenti sponsorizzati, ID pubblicità, estensioni dei file.
+- **Privacy e sicurezza**: suggerimenti sponsorizzati, ID pubblicità, telemetria, cronologia attività, posizione, estensioni dei file.
 - **Riparazione**: punto di ripristino, DISM, SFC, cache DNS.
 - **Da evitare**: consigli diffusi che non aiutano o fanno danni.
 
@@ -38,7 +38,7 @@ Aggiungi una voce in `src/PCOptimizer.Core/Catalog.cs`: l'interfaccia la mostra 
 
 | Tipo | Quando usarlo |
 |---|---|
-| `RegistryFix` | Valori DWORD del registro, reversibili |
+| `RegistryFix` | Valori del registro (numeri o testo), reversibili |
 | `CleanupFix` | Svuotare cartelle |
 | `CommandFix` | Strumenti di Windows |
 
@@ -46,7 +46,7 @@ Aggiungi una voce in `src/PCOptimizer.Core/Catalog.cs`: l'interfaccia la mostra 
 
 Serve .NET SDK 9.
 
-- `dotnet test` esegue i test, che non cambiano le impostazioni reali del PC.
+- `dotnet test` esegue i test, che non cambiano le impostazioni reali del PC. Solo su GitHub Actions ogni impostazione viene applicata e ripristinata davvero.
 - `pubblica.cmd` crea `dist\PCOptimizer.exe`.
 
 ### Pubblicare una nuova versione

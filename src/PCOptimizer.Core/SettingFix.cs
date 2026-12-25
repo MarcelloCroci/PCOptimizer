@@ -45,30 +45,32 @@ public abstract class SettingFix : Fix
     });
 }
 
+/// <summary>Una voce del registro, numerica (DWORD) o di testo (REG_SZ) secondo il tipo di Target.</summary>
 /// <param name="WhenMissing">Valore che Windows assume se la voce non esiste.</param>
-public sealed record RegistryDword(RegistryHive Hive, string Path, string Name, int Target, int? WhenMissing = null)
+public sealed record RegistryEntry(RegistryHive Hive, string Path, string Name, object Target, object? WhenMissing = null)
 {
     public string Key => $@"{Hive}\{Path}\{Name}";
 
-    public int? Read()
+    public object? Read()
     {
         using var root = RegistryKey.OpenBaseKey(Hive, RegistryView.Registry64);
         using var key = root.OpenSubKey(Path);
         return key?.GetValue(Name) switch
         {
             null => null,
-            int value => value,
+            int value when Target is int => value,
+            string value when Target is string => value,
             _ => throw new FixException($"Il valore {Name} ha un formato inatteso: non lo modifico."),
         };
     }
 
-    public void Write(int? value)
+    public void Write(object? value)
     {
         using var root = RegistryKey.OpenBaseKey(Hive, RegistryView.Registry64);
-        if (value is { } number)
+        if (value is not null)
         {
             using var key = root.CreateSubKey(Path, writable: true);
-            key.SetValue(Name, number, RegistryValueKind.DWord);
+            key.SetValue(Name, value, value is int ? RegistryValueKind.DWord : RegistryValueKind.String);
         }
         else
         {
@@ -76,17 +78,20 @@ public sealed record RegistryDword(RegistryHive Hive, string Path, string Name, 
             key?.DeleteValue(Name, throwOnMissingValue: false);
         }
     }
+
+    /// <summary>Riscrive un originale salvato come testo nel backup.</summary>
+    public void Restore(string? saved) => Write(saved is null ? null : Target is int ? int.Parse(saved) : saved);
 }
 
 public sealed class RegistryFix : SettingFix
 {
-    public required IReadOnlyList<RegistryDword> Values { get; init; }
+    public required IReadOnlyList<RegistryEntry> Values { get; init; }
 
     public override FixStatus GetStatus()
     {
         try
         {
-            return new(Values.All(v => (v.Read() ?? v.WhenMissing) == v.Target) ? FixState.Applied : FixState.NotApplied);
+            return new(Values.All(v => Equals(v.Read() ?? v.WhenMissing, v.Target)) ? FixState.Applied : FixState.NotApplied);
         }
         catch (FixException e)
         {
@@ -112,7 +117,7 @@ public sealed class RegistryFix : SettingFix
     {
         foreach (var v in Values)
             if (originals.TryGetValue(v.Key, out var text))
-                v.Write(text is null ? null : int.Parse(text));
+                v.Restore(text);
         Native.NotifySettingsChanged();
     }
 }

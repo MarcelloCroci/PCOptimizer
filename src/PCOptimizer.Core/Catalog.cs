@@ -15,12 +15,19 @@ public static class Catalog
     private const string CurrentVersion = @"Software\Microsoft\Windows\CurrentVersion\";
     private const string Content = CurrentVersion + "ContentDeliveryManager";
 
+    private const string PolicyDocs = "https://learn.microsoft.com/en-us/windows/client-management/mdm/";
+    private const string ManagedNote = "In Impostazioni comparirà \"Alcune impostazioni sono gestite dall'organizzazione\": è normale.";
+
     private static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     private static readonly string Windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
     private static readonly string Dism = ProcessRunner.System32("Dism.exe");
 
-    private static RegistryDword User(string path, string name, int target, int? whenMissing = null) =>
+    private static RegistryEntry User(string path, string name, object target, object? whenMissing = null) =>
         new(RegistryHive.CurrentUser, path, name, target, whenMissing);
+
+    /// <summary>Criterio di Windows valido per tutto il PC. Senza la voce, il criterio non è impostato.</summary>
+    private static RegistryEntry Policy(string area, string name, int target) =>
+        new(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\" + area, name, target);
 
     public static IReadOnlyList<Fix> All { get; } =
     [
@@ -148,6 +155,36 @@ public static class Catalog
             Success = "Disco ottimizzato.",
         },
 
+        new RegistryFix
+        {
+            Id = "end-task", Category = Category.Performance, PerUser = true, Recommended = true,
+            Title = "\"Termina attività\" dalla barra delle applicazioni",
+            Summary = "Aggiunge la voce al menu del tasto destro sulle icone dei programmi aperti.",
+            Benefit = "Chiudi un programma bloccato senza aprire Gestione attività.",
+            Caution = "Terminare un programma fa perdere il lavoro non salvato.",
+            Values = [User(CurrentVersion + @"Explorer\Advanced\TaskbarDeveloperSettings", "TaskbarEndTask", 1, 0)],
+        },
+        new RegistryFix
+        {
+            Id = "folder-discovery", Category = Category.Performance, PerUser = true,
+            Title = "Niente rilevamento automatico del tipo di cartella",
+            Summary = "Esplora file non analizza più il contenuto per scegliere tra vista foto, musica o documenti.",
+            Benefit = "Le cartelle con molti file si aprono prima.",
+            Caution = "Le cartelle di foto e musica useranno la vista generica. Quelle già personalizzate non cambiano.",
+            AfterApply = "Chiudi e riapri Esplora file.",
+            Values = [User(@"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags\AllFolders\Shell", "FolderType", "NotSpecified")],
+        },
+        new RegistryFix
+        {
+            Id = "update-sharing", Category = Category.Performance, RequiresAdmin = true, Recommended = true,
+            Title = "Non condividere gli aggiornamenti con altri PC",
+            Summary = "Windows scarica gli aggiornamenti solo da Microsoft e non li invia ad altri computer.",
+            Benefit = "Libera banda in upload. Gli aggiornamenti continuano ad arrivare.",
+            Caution = ManagedNote,
+            SourceUrl = PolicyDocs + "policy-csp-deliveryoptimization",
+            Values = [Policy("DeliveryOptimization", "DODownloadMode", 0)],
+        },
+
         // ---------- Privacy ----------
         new RegistryFix
         {
@@ -182,6 +219,41 @@ public static class Catalog
             Summary = "Microsoft non usa i dati di diagnostica per proporti consigli e annunci.",
             Benefit = "Più privacy. Non cambia la velocità.",
             Values = [User(CurrentVersion + "Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0, 1)],
+        },
+        new RegistryFix
+        {
+            Id = "telemetry", Category = Category.Privacy, RequiresAdmin = true, Recommended = true,
+            Title = "Telemetria ridotta al minimo",
+            Summary = "Windows invia a Microsoft solo i dati di diagnostica obbligatori.",
+            Benefit = "Più privacy. Su Home e Pro la telemetria non si può spegnere del tutto.",
+            Caution = ManagedNote,
+            SourceUrl = PolicyDocs + "policy-csp-system",
+            Values = [Policy("DataCollection", "AllowTelemetry", 1)],
+        },
+        new RegistryFix
+        {
+            Id = "activity-history", Category = Category.Privacy, RequiresAdmin = true, Recommended = true,
+            Title = "Disattiva la cronologia attività",
+            Summary = "Windows non registra più le app e i file che apri e non li invia a Microsoft.",
+            Benefit = "Più privacy. Non cambia la velocità.",
+            Caution = ManagedNote,
+            SourceUrl = PolicyDocs + "policy-csp-privacy",
+            Values =
+            [
+                Policy("System", "EnableActivityFeed", 0),
+                Policy("System", "PublishUserActivities", 0),
+                Policy("System", "UploadUserActivities", 0),
+            ],
+        },
+        new RegistryFix
+        {
+            Id = "location", Category = Category.Privacy, RequiresAdmin = true,
+            Title = "Disattiva la posizione",
+            Summary = "Nessuna app può conoscere la posizione del PC, per tutti gli utenti.",
+            Benefit = "Più privacy. Non cambia la velocità.",
+            Caution = "Smettono di funzionare \"Trova il mio dispositivo\", il meteo locale e il fuso orario automatico. " + ManagedNote,
+            SourceUrl = PolicyDocs + "policy-csp-system",
+            Values = [Policy("LocationAndSensors", "DisableLocation", 1)],
         },
         new RegistryFix
         {
@@ -255,5 +327,6 @@ public static class Catalog
         new("Impostare il numero di processori in msconfig", "Windows usa già tutti i core. Quell'opzione serve per i test e può soltanto limitarli."),
         new("Disattivare servizi in blocco", "Le liste copiate da Internet rompono stampa, Wi-Fi, Store o accesso, con benefici quasi mai misurabili."),
         new("Programmi che \"liberano la RAM\"", "La RAM usata come cache rende il PC più veloce. Svuotarla costringe Windows a rileggere tutto dal disco."),
+        new("Incollare nel terminale comandi presi da un video", "Comandi come \"irm ... | iex\" scaricano uno script e lo eseguono subito, spesso come amministratore. Il contenuto può cambiare in ogni momento."),
     ];
 }
