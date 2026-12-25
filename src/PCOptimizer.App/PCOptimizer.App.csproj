@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>PCOptimizer</AssemblyName>
+    <RootNamespace>PCOptimizer.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- La versione vera arriva dal tag git (v1.2.3): vedi .github/workflows/build.yml -->
+    <Version>0.0.0-dev</Version>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <!-- Il tema Fluent di WPF (ThemeMode) è ancora marcato come sperimentale. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <SatelliteResourceLanguages>it</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../PCOptimizer.Core/PCOptimizer.Core.csproj" />
+  </ItemGroup>
+</Project>
