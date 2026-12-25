@@ -131,6 +131,19 @@ public sealed class CoreTests : IDisposable
         Assert.Equal(FixState.Unavailable, MakeFix(Value("text", 1)).GetStatus().State);
     }
 
+    [Fact]
+    public async Task A_stricter_value_counts_as_applied_and_is_not_overwritten()
+    {
+        var strict = Value("strict", 1) with { AlsoAccepted = 0 };
+        Assert.False(strict.IsSatisfied());
+        strict.Write(0);
+        Assert.Equal(FixState.Applied, MakeFix(strict).GetStatus().State);
+
+        await MakeFix(strict, Value("other", 1)).ApplyAsync(new BackupStore(_dir), _log);
+        Assert.Equal(0, strict.Read());
+        Assert.Equal(1, Value("other", 1).Read());
+    }
+
     public static TheoryData<string> SettingIds => [.. Catalog.All.OfType<SettingFix>().Select(f => f.Id)];
 
     /// <summary>Modifica davvero Windows: gira solo sulla macchina usa e getta di GitHub Actions.</summary>

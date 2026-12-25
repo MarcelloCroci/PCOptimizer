@@ -228,7 +228,8 @@ public static class Catalog
             Benefit = "Più privacy. Su Home e Pro la telemetria non si può spegnere del tutto.",
             Caution = ManagedNote,
             SourceUrl = PolicyDocs + "policy-csp-system",
-            Values = [Policy("DataCollection", "AllowTelemetry", 1)],
+            // 0 (nessun dato) vale solo su Enterprise ed Education; altrove equivale a 1.
+            Values = [Policy("DataCollection", "AllowTelemetry", 1) with { AlsoAccepted = 0 }],
         },
         new RegistryFix
         {

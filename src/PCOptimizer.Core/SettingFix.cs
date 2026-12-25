@@ -49,6 +49,15 @@ public abstract class SettingFix : Fix
 /// <param name="WhenMissing">Valore che Windows assume se la voce non esiste.</param>
 public sealed record RegistryEntry(RegistryHive Hive, string Path, string Name, object Target, object? WhenMissing = null)
 {
+    /// <summary>Altro valore già valido (per esempio più restrittivo): se presente non viene toccato.</summary>
+    public object? AlsoAccepted { get; init; }
+
+    public bool IsSatisfied()
+    {
+        var current = Read() ?? WhenMissing;
+        return current is not null && (current.Equals(Target) || current.Equals(AlsoAccepted));
+    }
+
     public string Key => $@"{Hive}\{Path}\{Name}";
 
     public object? Read()
@@ -91,7 +100,7 @@ public sealed class RegistryFix : SettingFix
     {
         try
         {
-            return new(Values.All(v => Equals(v.Read() ?? v.WhenMissing, v.Target)) ? FixState.Applied : FixState.NotApplied);
+            return new(Values.All(v => v.IsSatisfied()) ? FixState.Applied : FixState.NotApplied);
         }
         catch (FixException e)
         {
@@ -106,6 +115,7 @@ public sealed class RegistryFix : SettingFix
     {
         foreach (var v in Values)
         {
+            if (v.AlsoAccepted is not null && v.IsSatisfied()) continue;
             log.Report($"{v.Key} = {v.Target}");
             v.Write(v.Target);
         }
