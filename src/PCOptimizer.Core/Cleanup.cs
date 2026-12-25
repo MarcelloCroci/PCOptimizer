@@ -107,6 +107,7 @@ public class CleanupFix : Fix
     public required IReadOnlyList<string> Roots { get; init; }
     public TimeSpan MinAge { get; init; } = TimeSpan.Zero;
     public bool TempOnly { get; init; }
+    public override bool DeletesFiles => true;
 
     public override FixStatus GetStatus()
     {
@@ -183,6 +184,8 @@ public sealed class UpdateCacheFix : CleanupFix
 
 public sealed partial class RecycleBinFix : Fix
 {
+    public override bool DeletesFiles => true;
+
     [StructLayout(LayoutKind.Sequential)]
     private struct BinInfo { public uint Size; public long Bytes; public long Items; }
 

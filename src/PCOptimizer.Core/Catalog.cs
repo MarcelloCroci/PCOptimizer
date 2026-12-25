@@ -269,19 +269,12 @@ public static class Catalog
         // ---------- Riparazione ----------
         new CommandFix
         {
-            Id = "restore-point", Category = Category.Repair, RequiresAdmin = true,
+            Id = "restore-point", Category = Category.Repair, RequiresAdmin = true, Harmless = true,
             Title = "Crea un punto di ripristino",
             Summary = "Salva lo stato di Windows, così puoi tornare indietro.",
             Benefit = "Consigliato prima di qualsiasi altra modifica.",
-            FileName = ProcessRunner.PowerShell,
-            Arguments = ProcessRunner.PowerShellArgs(
-                "Checkpoint-Computer -Description 'PC Optimizer' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningVariable w; if($w){exit 20}"),
-            Success = "Punto di ripristino creato.",
-            KnownFailures = new Dictionary<int, string>
-            {
-                [1] = "Punto di ripristino non creato. Controlla che la Protezione sistema sia attiva per il disco C:.",
-                [20] = "Windows ne crea al massimo uno ogni 24 ore: ne esiste già uno recente.",
-            },
+            FileName = ProcessRunner.PowerShell, Arguments = RestorePoint.Arguments,
+            Success = RestorePoint.Success, KnownFailures = RestorePoint.Failures,
         },
         new CommandFix
         {
@@ -308,7 +301,7 @@ public static class Catalog
         },
         new CommandFix
         {
-            Id = "dns-cache", Category = Category.Repair,
+            Id = "dns-cache", Category = Category.Repair, Harmless = true,
             Title = "Svuota la cache DNS",
             Summary = "Windows dimentica gli indirizzi dei siti già visitati e li richiede di nuovo.",
             Benefit = "Risolve alcuni siti che non si aprono. Non velocizza la connessione.",

@@ -215,6 +215,9 @@ public sealed class CoreTests : IDisposable
                 Assert.Equal(fix.RequiresAdmin, r.Values.Any(v => v.Hive == RegistryHive.LocalMachine));
         }
         Assert.DoesNotContain(Catalog.All, f => f is RecycleBinFix && f.Recommended);
+        // Senza avviso passano solo queste due: una voce nuova deve avvisare, salvo scelta esplicita.
+        Assert.Equal(["restore-point", "dns-cache"], Catalog.All.Where(f => f.Harmless).Select(f => f.Id));
+        Assert.All(Catalog.All.OfType<CleanupFix>(), f => Assert.True(f.DeletesFiles));
     }
 
     [Fact]

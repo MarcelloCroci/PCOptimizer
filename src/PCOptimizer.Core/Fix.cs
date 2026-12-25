@@ -35,6 +35,11 @@ public abstract class Fix
     /// <summary>Incluso in "Applica i consigliati".</summary>
     public bool Recommended { get; init; }
 
+    /// <summary>Non modifica Windows e non elimina file: si esegue senza avviso.</summary>
+    public bool Harmless { get; init; }
+    /// <summary>Elimina file che nemmeno un punto di ripristino può recuperare.</summary>
+    public virtual bool DeletesFiles => false;
+
     public abstract FixStatus GetStatus();
 
     /// <returns>Un riepilogo di ciò che è stato fatto.</returns>

@@ -24,6 +24,8 @@ public partial class MainWindow : Window
     private readonly BackupStore _backups = new(BackupStore.DefaultDirectory);
     private readonly List<FixViewModel> _fixes;
     private bool _busy;
+    /// <summary>Quando è stato creato un punto di ripristino in questa sessione.</summary>
+    private DateTime? _restorePointAt;
 
     public MainWindow()
     {
@@ -93,6 +95,7 @@ public partial class MainWindow : Window
             Open("ms-settings:startupapps");
             return;
         }
+        if (IsBusy()) return;
 
         var recommended = _fixes.Where(f => f.Fix.Category == category && f.Fix.Recommended && f.CanApply).ToList();
         var ready = recommended.Where(f => Elevation.IsAdmin || !f.Fix.RequiresAdmin).ToList();
@@ -103,37 +106,69 @@ public partial class MainWindow : Window
             Inform("Non c'è altro da fare tra le voci consigliate." + needsAdmin);
             return;
         }
-        var cautions = string.Join("\n", ready.Where(f => f.Fix.Caution is not null).Select(f => f.Fix.Caution));
-        if (Confirm("Procedo con queste voci?\n\n" + string.Join("\n", ready.Select(f => "• " + f.Fix.Title))
-                    + (cautions.Length == 0 ? "" : "\n\nAttenzione: " + cautions) + needsAdmin))
+        var cautions = string.Join("\n", ready.Where(f => f.Fix.Caution is not null).Select(f => f.Fix.Caution).Distinct());
+        if (await PrepareAsync("Procedo con queste voci?",
+                string.Join("\n", ready.Select(f => "• " + f.Fix.Title))
+                + (cautions.Length == 0 ? "" : "\n\nAttenzione: " + cautions) + needsAdmin,
+                ready.Any(f => f.Fix.DeletesFiles)))
             await RunAsync(ready, f => f.Fix.ApplyAsync(_backups, Logger));
     }
 
     private async void Apply(object sender, RoutedEventArgs e)
     {
         var item = Of<FixViewModel>(sender);
+        if (IsBusy()) return;
         if (item.Fix.RequiresAdmin && !Elevation.IsAdmin)
         {
             Elevate(sender, e);
             return;
         }
-        var question = item.Fix.Title + "\n\n" + item.Fix.Summary + (item.Fix.Caution is null ? "" : "\n\nAttenzione: " + item.Fix.Caution);
-        // Le impostazioni senza effetti collaterali sono reversibili: niente finestra di conferma.
-        if ((item.Fix is SettingFix && item.Fix.Caution is null) || Confirm(question + "\n\nProcedo?"))
+        // Con un punto di ripristino già creato, le impostazioni reversibili senza effetti collaterali non chiedono altro.
+        var safe = item.Fix.Harmless || (_restorePointAt is not null && item.Fix is SettingFix && item.Fix.Caution is null);
+        var details = item.Fix.Summary + (item.Fix.Caution is null ? "" : "\n\nAttenzione: " + item.Fix.Caution);
+        if (safe || await PrepareAsync(item.Fix.Title, details, item.Fix.DeletesFiles))
             await RunAsync([item], f => f.Fix.ApplyAsync(_backups, Logger));
     }
 
     private async void Revert(object sender, RoutedEventArgs e) =>
         await RunAsync([Of<FixViewModel>(sender)], f => f.Fix.RevertAsync(_backups));
 
+    /// <summary>Avvisa prima di modificare il PC e, se richiesto, crea un punto di ripristino.</summary>
+    /// <returns>true se si può procedere.</returns>
+    private async Task<bool> PrepareAsync(string heading, string details, bool deletesFiles)
+    {
+        var choice = SafetyDialog.Ask(this, heading, details, deletesFiles, _restorePointAt);
+        if (choice != SafetyChoice.CreateRestorePoint) return choice == SafetyChoice.Continue;
+
+        SetBusy(true);
+        StatusBar.Text = "Creazione del punto di ripristino…";
+        string? error = null;
+        try
+        {
+            await RestorePoint.CreateAsync(Elevation.IsAdmin, Logger);
+            _restorePointAt = DateTime.Now;
+            Log(RestorePoint.Success);
+        }
+        catch (Exception e)
+        {
+            error = e.Message;
+            Log("ERRORE: " + error);
+        }
+        finally { SetBusy(false); }
+        StatusBar.Text = error ?? RestorePoint.Success;
+        return error is null || Confirm(error + "\n\nContinuo lo stesso?");
+    }
+
+    private bool IsBusy()
+    {
+        if (_busy) Inform("C'è già un'operazione in corso. Attendi che finisca.");
+        return _busy;
+    }
+
     /// <summary>Esegue le operazioni una alla volta e riporta l'esito di ciascuna.</summary>
     private async Task RunAsync(IReadOnlyList<FixViewModel> items, Func<FixViewModel, Task<string>> action)
     {
-        if (_busy)
-        {
-            Inform("C'è già un'operazione in corso. Attendi che finisca.");
-            return;
-        }
+        if (IsBusy()) return;
         SetBusy(true);
         var failures = new List<string>();
         var last = "";
@@ -147,6 +182,7 @@ public partial class MainWindow : Window
                 try
                 {
                     last = await action(item);
+                    if (item.Fix.Id == "restore-point") _restorePointAt = DateTime.Now;
                     Log(last);
                 }
                 catch (Exception e)
@@ -174,28 +210,29 @@ public partial class MainWindow : Window
         AdminButton.IsEnabled = !busy;
     }
 
-    private void ToggleStartup(object sender, RoutedEventArgs e)
+    private async void ToggleStartup(object sender, RoutedEventArgs e)
     {
         var item = Of<StartupViewModel>(sender);
         var enable = !item.Enabled;
         try
         {
+            // Le voci di tutti gli utenti sono spesso driver o programmi di protezione.
+            if (IsBusy() || (!enable && item.App.RequiresAdmin && !await PrepareAsync($"Disattivo {item.App.Name} all'avvio?",
+                    "Vale per tutti gli utenti. Se appartiene a un driver, all'audio o all'antivirus, quella funzione potrebbe non partire. Puoi riattivarlo da qui.",
+                    deletesFiles: false)))
+                return;
             item.SetEnabled(enable);
             StatusBar.Text = $"{item.App.Name}: {(enable ? "attivo" : "disattivato")} dal prossimo avvio.";
             Log(StatusBar.Text);
         }
         catch (FixException error) { StatusBar.Text = error.Message; }
         // Il clic ha già cambiato la casella: la si riallinea allo stato reale.
-        ((CheckBox)sender).SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, item.Enabled);
+        finally { ((CheckBox)sender).SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, item.Enabled); }
     }
 
     private void Elevate(object sender, RoutedEventArgs e)
     {
-        if (_busy)
-        {
-            Inform("C'è un'operazione in corso. Attendi che finisca.");
-            return;
-        }
+        if (IsBusy()) return;
         if (Confirm("L'app verrà riaperta con l'accesso amministratore. Windows ti chiederà conferma.\n\nContinuo?") && Elevation.Restart())
             Application.Current.Shutdown();
     }

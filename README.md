@@ -27,6 +27,7 @@ L'installer non ha una firma digitale, quindi SmartScreen può mostrare un avvis
 ## Come protegge il PC
 
 - Prima di cambiare un'impostazione salva il valore originale in `%LOCALAPPDATA%\PCOptimizer\backup.json`; "Ripristina" lo rimette.
+- Prima di modificare Windows o eliminare file mostra un avviso e propone di creare un punto di ripristino.
 - Se una modifica fallisce a metà, torna ai valori di partenza.
 - La pulizia salta i file in uso e i collegamenti, e rifiuta cartelle personali o di sistema. I file temporanei recenti (24 ore) restano.
 - I file eliminati con la pulizia **non** si possono recuperare.
